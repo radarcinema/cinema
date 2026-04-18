@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Radar Cinema</title>
+
+<!-- PWA Manifest -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Radar Cinema">
+<meta name="theme-color" content="#14141c">
+
+<!-- PWA Icon (inline SVG as data URI) -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='%2314141c'/><rect x='60' y='80' width='392' height='260' rx='18' fill='%23c8a84b' opacity='0.15'/><rect x='60' y='80' width='392' height='260' rx='18' fill='none' stroke='%23c8a84b' stroke-width='8'/><circle cx='256' cy='210' r='70' fill='none' stroke='%23c8a84b' stroke-width='8'/><polygon points='230,180 230,240 290,210' fill='%23c8a84b'/><rect x='140' y='370' width='232' height='16' rx='8' fill='%23c8a84b' opacity='0.6'/><rect x='196' y='340' width='120' height='16' rx='8' fill='%23c8a84b' opacity='0.3'/></svg>">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='%2314141c'/><rect x='60' y='80' width='392' height='260' rx='18' fill='%23c8a84b' opacity='0.15'/><rect x='60' y='80' width='392' height='260' rx='18' fill='none' stroke='%23c8a84b' stroke-width='8'/><circle cx='256' cy='210' r='70' fill='none' stroke='%23c8a84b' stroke-width='8'/><polygon points='230,180 230,240 290,210' fill='%23c8a84b'/><rect x='140' y='370' width='232' height='16' rx='8' fill='%23c8a84b' opacity='0.6'/><rect x='196' y='340' width='120' height='16' rx='8' fill='%23c8a84b' opacity='0.3'/></svg>">
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#14141c;--surface:#20202e;--surface2:#2a2a3c;
+  --border:#3a3a52;--border2:#4e4e6a;
+  --text:#ffffff;--muted:#ffffff;
+  --accent:#c8a84b;--accent2:#8a6f2e;
+  --green:#2d7a4a;--green-bright:#3daa64;--green-glow:#3daa6440;
+  --red:#7a2d2d;--red-bright:#e05555;
+  --purple:#5a3d9a;--purple-bright:#8b6fd4;
+  --amber:#b8860b;
+}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+
+/* HEADER */
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:3px;color:var(--accent);}
+.logo span{color:var(--muted);font-size:13px;font-family:'DM Sans',sans-serif;font-weight:300;letter-spacing:1px;margin-left:10px;}
+.status-dot{width:9px;height:9px;border-radius:50%;background:var(--red-bright);display:inline-block;margin-right:7px;transition:background 0.4s;}
+.status-dot.connected{background:var(--green-bright);}
+.status-label{font-size:14px;color:var(--muted);display:flex;align-items:center;}
+
+/* TABS */
+.tabs{display:flex;background:var(--surface);border-bottom:1px solid var(--border);padding:0 16px;}
+.tab{flex:1;padding:12px 8px;text-align:center;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.2s;letter-spacing:0.5px;opacity:0.6;}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);opacity:1;}
+
+/* PAGES */
+.page{display:none;padding:16px 16px 100px;}
+.page.active{display:block;}
+
+/* SECTION LABELS */
+.section-label{font-size:13px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:10px;padding-left:2px;opacity:0.7;}
+
+/* SCENES */
+.scenes-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:24px;}
+.scene-btn{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 12px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:18px;font-weight:500;cursor:pointer;text-align:left;transition:all 0.2s;position:relative;overflow:hidden;}
+.scene-btn::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--border2);transition:background 0.2s;}
+.scene-btn.active{border-color:var(--accent2);background:var(--surface2);}
+.scene-btn.active::before{background:var(--accent);}
+.scene-btn:active{transform:scale(0.97);}
+.scene-icon{font-size:24px;margin-bottom:8px;display:block;}
+.scene-sub{font-size:13px;color:var(--muted);margin-top:2px;font-weight:300;opacity:0.8;}
+.scene-edit-btn{position:absolute;top:8px;right:8px;background:none;border:none;color:var(--accent);font-size:14px;cursor:pointer;opacity:0;transition:opacity 0.2s;padding:4px;}
+.scene-btn:hover .scene-edit-btn{opacity:1;}
+
+/* RELAY GROUPS */
+.group{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px;}
+.group-header{font-size:14px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);opacity:0.8;}
+.relays-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.relay-btn{background:var(--surface2);border:1px solid var(--red-bright);border-radius:9px;padding:13px 12px;color:#ffffff;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:400;cursor:pointer;text-align:left;transition:all 0.2s;display:flex;align-items:center;gap:10px;line-height:1.3;position:relative;}
+.relay-indicator{width:10px;height:10px;border-radius:50%;flex-shrink:0;background:var(--red);border:1px solid var(--red-bright);transition:all 0.3s;}
+.relay-btn.on .relay-indicator{background:var(--green-bright);border-color:var(--green-bright);box-shadow:0 0 6px var(--green-glow);}
+.relay-btn.on{color:var(--text);border-color:var(--green);}
+.relay-btn.edit-mode:hover{border-color:var(--purple-bright);}
+.relay-edit-btn{position:absolute;top:6px;right:6px;background:none;border:none;color:var(--accent);font-size:12px;cursor:pointer;opacity:0;transition:opacity 0.2s;padding:2px 4px;}
+.relay-btn:hover .relay-edit-btn{opacity:1;}
+
+/* ACTIVITY LOG */
+.log-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.log-clear{background:none;border:1px solid var(--border2);border-radius:6px;color:var(--muted);font-size:12px;padding:6px 12px;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.log-entries{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;}
+.log-empty{padding:40px 20px;text-align:center;color:var(--muted);font-size:14px;opacity:0.5;}
+.log-entry{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:12px;animation:fadeIn 0.3s ease;}
+.log-entry:last-child{border-bottom:none;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
+.log-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:5px;}
+.log-dot.scene{background:var(--accent);}
+.log-dot.relay-on{background:var(--green-bright);}
+.log-dot.relay-off{background:var(--red-bright);}
+.log-dot.system{background:var(--purple-bright);}
+.log-text{flex:1;font-size:14px;color:var(--text);line-height:1.4;}
+.log-time{font-size:11px;color:var(--muted);opacity:0.6;flex-shrink:0;margin-top:2px;}
+
+/* SETTINGS PAGE */
+.settings-group{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:20px;}
+.settings-row{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.settings-row:last-child{border-bottom:none;}
+.settings-label{font-size:15px;color:var(--text);font-weight:400;}
+.settings-sub{font-size:12px;color:var(--muted);opacity:0.6;margin-top:2px;}
+.settings-edit-btn{background:none;border:1px solid var(--border2);border-radius:6px;color:var(--accent);font-size:13px;padding:6px 14px;cursor:pointer;font-family:'DM Sans',sans-serif;white-space:nowrap;}
+
+/* BOTTOM BAR */
+.bottom-bar{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:12px 16px;display:flex;gap:10px;}
+.bar-btn{flex:1;padding:15px 8px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);font-family:'DM Sans',sans-serif;font-size:17px;font-weight:500;cursor:pointer;transition:all 0.2s;letter-spacing:0.5px;}
+.bar-btn:active{transform:scale(0.97);}
+.bar-btn.edit-active{background:var(--purple);border-color:var(--purple-bright);color:#fff;}
+.bar-btn.mute-btn{background:var(--red);border-color:var(--red-bright);color:#fff;}
+
+/* EDIT BADGE */
+.edit-badge{display:none;background:var(--purple);color:#fff;font-size:10px;letter-spacing:2px;padding:4px 10px;border-radius:20px;text-transform:uppercase;}
+.edit-badge.visible{display:inline-block;}
+
+/* TOAST */
+.toast{position:fixed;top:70px;left:50%;transform:translateX(-50%) translateY(-10px);background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:10px 20px;font-size:13px;color:var(--text);opacity:0;transition:all 0.3s;pointer-events:none;white-space:nowrap;z-index:300;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:400;display:none;align-items:center;justify-content:center;padding:20px;}
+.modal-overlay.show{display:flex;}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:24px;width:100%;max-width:340px;}
+.modal h3{font-family:'DM Sans',sans-serif;font-size:16px;font-weight:500;margin-bottom:16px;color:var(--accent);}
+.modal input{width:100%;background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:12px 14px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:15px;outline:none;margin-bottom:16px;}
+.modal input:focus{border-color:var(--accent);}
+.modal-btns{display:flex;gap:10px;}
+.modal-btns button{flex:1;padding:12px;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;border:1px solid var(--border2);}
+.modal-cancel{background:var(--surface2);color:var(--muted);}
+.modal-save{background:var(--accent);border-color:var(--accent);color:#000;}
+
+@media(min-width:500px){
+  .relays-grid{grid-template-columns:repeat(4,1fr);}
+  .scenes-grid{grid-template-columns:repeat(4,1fr);}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Radar Cinema <span>Speaker Control</span></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div class="edit-badge" id="editBadge">Edit</div>
+    <div class="status-label">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">Connecting</span>
+    </div>
+  </div>
+</header>
+
+<!-- TABS -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('control')">Control</div>
+  <div class="tab" onclick="switchTab('log')">Activity Log</div>
+  <div class="tab" onclick="switchTab('settings')">Settings</div>
+</div>
+
+<!-- CONTROL PAGE -->
+<div class="page active" id="page-control">
+  <div style="height:16px;"></div>
+  <div class="section-label">Scenes</div>
+  <div class="scenes-grid" id="scenesGrid"></div>
+
+  <div class="section-label">Front / Screen</div>
+  <div class="group">
+    <div class="group-header">Front speakers</div>
+    <div class="relays-grid" id="frontGroup"></div>
+  </div>
+
+  <div class="section-label">Surround</div>
+  <div class="group">
+    <div class="group-header">Surround speakers</div>
+    <div class="relays-grid" id="surroundGroup"></div>
+  </div>
+
+  <div class="section-label">Atmos / Overhead</div>
+  <div class="group">
+    <div class="group-header">Ceiling &amp; rear speakers</div>
+    <div class="relays-grid" id="otherGroup"></div>
+  </div>
+</div>
+
+<!-- ACTIVITY LOG PAGE -->
+<div class="page" id="page-log">
+  <div style="height:16px;"></div>
+  <div class="log-header">
+    <div class="section-label" style="margin-bottom:0;">Recent Activity</div>
+    <button class="log-clear" onclick="clearLog()">Clear</button>
+  </div>
+  <div class="log-entries" id="logEntries">
+    <div class="log-empty" id="logEmpty">No activity yet</div>
+  </div>
+</div>
+
+<!-- SETTINGS PAGE -->
+<div class="page" id="page-settings">
+  <div style="height:16px;"></div>
+  <div class="section-label">Scene Names</div>
+  <div class="settings-group" id="sceneSettings"></div>
+  <div class="section-label">Relay Names</div>
+  <div class="settings-group" id="relaySettings"></div>
+  <div style="padding:16px;font-size:12px;color:var(--muted);opacity:0.5;text-align:center;">
+    Name changes sync to all devices automatically
+  </div>
+</div>
+
+<!-- BOTTOM BAR -->
+<div class="bottom-bar">
+  <button class="bar-btn" id="editBtn" onclick="toggleEdit()">Edit Mode</button>
+  <button class="bar-btn mute-btn" onclick="muteAll()">Master Mute</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- EDIT NAME MODAL -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h3 id="modalTitle">Rename</h3>
+    <input type="text" id="modalInput" placeholder="Enter new name" maxlength="24">
+    <div class="modal-btns">
+      <button class="modal-cancel" onclick="closeModal()">Cancel</button>
+      <button class="modal-save" onclick="saveModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==============================================================================
+// CONFIGURATION — replace YOUR_PASSWORD_HERE with your HiveMQ password
+// ==============================================================================
+const BROKER    = 'wss://f153e728c4af4a809143489588f80f0d.s1.eu.hivemq.cloud:8884/mqtt';
+const MQTT_USER = 'ADMIN';
+const MQTT_PASS = 'FirstJump1980!';
+
+const TOPIC_STATE   = 'cinema/state';
+const TOPIC_SCENE   = 'cinema/scene/set';
+const TOPIC_PATTERN = 'cinema/pattern/set';
+const TOPIC_EDIT    = 'cinema/edit/set';
+const TOPIC_NAMES   = 'cinema/names';
+
+// ==============================================================================
+// DEFAULT NAMES — overwritten when synced names arrive from broker
+// ==============================================================================
+let sceneNames = ["TV","Cinema","TV w/o Atmos","Cinema w/o Atmos"];
+const sceneIcons = ["📺","🎬","📺","🎬"];
+const sceneSubs  = ["Living room mode","Full projection mode","TV no height","Cinema no height"];
+
+let relayNames = [
+  "Left Front+","Left Front−","Right Front+","Right Front−",
+  "Right Rear+","Right Rear−","Left Rear+","Left Rear−",
+  "Atmos Front L","Atmos Front R","Cine Rear R+","Cine Rear R−",
+  "Atmos Rear L","Atmos Rear R","Cine Rear L−","Cine Rear L+"
+];
+
+const frontGroup    = [0,1,2,3];
+const surroundGroup = [4,5,6,7];
+const otherGroup    = [8,9,10,11,12,13,14,15];
+
+let selectedScene = -1;
+let editMode      = false;
+let client        = null;
+let logEntries    = [];
+let modalCallback = null;
+
+// ==============================================================================
+// TABS
+// ==============================================================================
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach((t,i)=>{
+    const pages = ['control','log','settings'];
+    t.classList.toggle('active', pages[i]===name);
+  });
+  document.querySelectorAll('.page').forEach(p=>{
+    p.classList.toggle('active', p.id==='page-'+name);
+  });
+}
+
+// ==============================================================================
+// TOAST
+// ==============================================================================
+function toast(msg, dur=2200){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), dur);
+}
+
+// ==============================================================================
+// ACTIVITY LOG
+// ==============================================================================
+function addLog(type, text){
+  const now = new Date();
+  const time = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  logEntries.unshift({type, text, time});
+  if(logEntries.length > 100) logEntries.pop();
+  renderLog();
+}
+
+function renderLog(){
+  const container = document.getElementById('logEntries');
+  const empty = document.getElementById('logEmpty');
+  if(logEntries.length === 0){
+    empty.style.display = 'block';
+    container.querySelectorAll('.log-entry').forEach(e=>e.remove());
+    return;
+  }
+  empty.style.display = 'none';
+  container.querySelectorAll('.log-entry').forEach(e=>e.remove());
+  logEntries.forEach(entry=>{
+    const div = document.createElement('div');
+    div.className = 'log-entry';
+    div.innerHTML = `
+      <div class="log-dot ${entry.type}"></div>
+      <div class="log-text">${entry.text}</div>
+      <div class="log-time">${entry.time}</div>
+    `;
+    container.appendChild(div);
+  });
+}
+
+function clearLog(){
+  logEntries = [];
+  renderLog();
+}
+
+// ==============================================================================
+// MODAL
+// ==============================================================================
+function openModal(title, current, callback){
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalInput').value = current;
+  modalCallback = callback;
+  document.getElementById('modalOverlay').classList.add('show');
+  setTimeout(()=>document.getElementById('modalInput').focus(), 100);
+}
+
+function closeModal(){
+  document.getElementById('modalOverlay').classList.remove('show');
+  modalCallback = null;
+}
+
+function saveModal(){
+  const val = document.getElementById('modalInput').value.trim();
+  if(val && modalCallback) modalCallback(val);
+  closeModal();
+}
+
+document.getElementById('modalInput').addEventListener('keydown', e=>{
+  if(e.key === 'Enter') saveModal();
+  if(e.key === 'Escape') closeModal();
+});
+
+// ==============================================================================
+// PUBLISH NAMES — retained message so all devices get latest names on connect
+// ==============================================================================
+function publishNames(){
+  if(!client || !client.connected) return;
+  const data = {scenes: sceneNames, relays: relayNames};
+  client.publish(TOPIC_NAMES, JSON.stringify(data), {retain: true, qos: 1});
+}
+
+// ==============================================================================
+// RENDER — rebuilds UI with current names
+// ==============================================================================
+function renderScenes(){
+  const sg = document.getElementById('scenesGrid');
+  sg.innerHTML = '';
+  sceneNames.forEach((label,i)=>{
+    const b = document.createElement('button');
+    b.className = 'scene-btn';
+    b.id = 'scene'+i;
+    b.innerHTML = `
+      <span class="scene-icon">${sceneIcons[i]}</span>
+      ${label}
+      <div class="scene-sub">${sceneSubs[i]}</div>
+      <button class="scene-edit-btn" onclick="editSceneName(event,${i})">✎</button>
+    `;
+    b.onclick = (e)=>{ if(!e.target.classList.contains('scene-edit-btn')) pressScene(i); };
+    sg.appendChild(b);
+  });
+
+  // Settings page scene rows
+  const ss = document.getElementById('sceneSettings');
+  ss.innerHTML = '';
+  sceneNames.forEach((label,i)=>{
+    const row = document.createElement('div');
+    row.className = 'settings-row';
+    row.innerHTML = `
+      <div>
+        <div class="settings-label">${sceneIcons[i]} Scene ${i+1}</div>
+        <div class="settings-sub" id="sname${i}">${label}</div>
+      </div>
+      <button class="settings-edit-btn" onclick="editSceneName(null,${i})">Rename</button>
+    `;
+    ss.appendChild(row);
+  });
+}
+
+function renderRelays(){
+  ['frontGroup','surroundGroup','otherGroup'].forEach(id=>document.getElementById(id).innerHTML='');
+
+  const buildRelays = (ids, containerId) => {
+    const c = document.getElementById(containerId);
+    ids.forEach(i=>{
+      const b = document.createElement('button');
+      b.className = 'relay-btn';
+      b.id = 'relay'+i;
+      b.innerHTML = `<span class="relay-indicator"></span>${relayNames[i]}<button class="relay-edit-btn" onclick="editRelayName(event,${i})">✎</button>`;
+      b.onclick = (e)=>{ if(!e.target.classList.contains('relay-edit-btn')) toggleRelay(i); };
+      c.appendChild(b);
+    });
+  };
+  buildRelays(frontGroup,'frontGroup');
+  buildRelays(surroundGroup,'surroundGroup');
+  buildRelays(otherGroup,'otherGroup');
+
+  // Settings page relay rows
+  const rs = document.getElementById('relaySettings');
+  rs.innerHTML = '';
+  relayNames.forEach((label,i)=>{
+    const row = document.createElement('div');
+    row.className = 'settings-row';
+    row.innerHTML = `
+      <div>
+        <div class="settings-label">Relay ${i+1}</div>
+        <div class="settings-sub" id="rname${i}">${label}</div>
+      </div>
+      <button class="settings-edit-btn" onclick="editRelayName(null,${i})">Rename</button>
+    `;
+    rs.appendChild(row);
+  });
+}
+
+// ==============================================================================
+// EDIT NAMES
+// ==============================================================================
+function editSceneName(e, i){
+  if(e) e.stopPropagation();
+  openModal(`Rename Scene ${i+1}`, sceneNames[i], val=>{
+    sceneNames[i] = val;
+    publishNames();
+    renderScenes();
+    toast('Scene name updated');
+    addLog('system', `Scene ${i+1} renamed to "${val}"`);
+  });
+}
+
+function editRelayName(e, i){
+  if(e) e.stopPropagation();
+  openModal(`Rename Relay ${i+1}`, relayNames[i], val=>{
+    relayNames[i] = val;
+    publishNames();
+    renderRelays();
+    toast('Relay name updated');
+    addLog('system', `Relay ${i+1} renamed to "${val}"`);
+  });
+}
+
+// Initial render with default names
+renderScenes();
+renderRelays();
+
+// ==============================================================================
+// MQTT
+// ==============================================================================
+function connectMQTT(){
+  client = mqtt.connect(BROKER, {
+    username: MQTT_USER,
+    password: MQTT_PASS,
+    reconnectPeriod: 3000,
+    connectTimeout: 8000
+  });
+
+  client.on('connect',()=>{
+    document.getElementById('statusDot').classList.add('connected');
+    document.getElementById('statusText').textContent = 'Connected';
+    client.subscribe(TOPIC_STATE);
+    client.subscribe(TOPIC_NAMES);
+    toast('Connected to controller');
+    addLog('system', 'Connected to Radar Cinema');
+  });
+
+  client.on('reconnect',()=>{
+    document.getElementById('statusDot').classList.remove('connected');
+    document.getElementById('statusText').textContent = 'Reconnecting...';
+  });
+
+  client.on('error',(err)=>{
+    document.getElementById('statusText').textContent = 'Error';
+    console.error('MQTT error:', err);
+  });
+
+  client.on('message',(topic, msg)=>{
+    try{
+      // Synced names from broker
+      if(topic === TOPIC_NAMES){
+        const data = JSON.parse(msg.toString());
+        if(data.scenes && data.scenes.length === 4) sceneNames = data.scenes;
+        if(data.relays && data.relays.length === 16) relayNames = data.relays;
+        renderScenes();
+        renderRelays();
+        return;
+      }
+
+      if(topic !== TOPIC_STATE) return;
+      const data = JSON.parse(msg.toString());
+
+      // Update relay buttons
+      for(let i=0;i<16;i++){
+        const b = document.getElementById('relay'+i);
+        if(!b) continue;
+        const wasOn = b.classList.contains('on');
+        const isOn  = !!data.relays[i];
+        b.className = 'relay-btn' + (isOn?' on':'') + (editMode?' edit-mode':'');
+        b.innerHTML = `<span class="relay-indicator"></span>${relayNames[i]}<button class="relay-edit-btn" onclick="editRelayName(event,${i})">✎</button>`;
+      }
+
+      // Update scene buttons
+      for(let i=0;i<4;i++){
+        const b = document.getElementById('scene'+i);
+        if(!b) continue;
+        b.className = 'scene-btn' + (i===data.last?' active':'');
+      }
+
+      // Log scene change
+      if(data.last !== selectedScene && data.last >= 0){
+        addLog('scene', `Scene activated: ${sceneNames[data.last]}`);
+      }
+
+      selectedScene = data.last;
+      editMode      = data.edit;
+
+      const eb    = document.getElementById('editBtn');
+      const badge = document.getElementById('editBadge');
+      eb.classList.toggle('edit-active', editMode);
+      eb.textContent = editMode ? 'Exit Edit' : 'Edit Mode';
+      badge.classList.toggle('visible', editMode);
+
+    } catch(err){ console.error(err); }
+  });
+}
+
+// ==============================================================================
+// ACTIONS
+// ==============================================================================
+function pressScene(i){
+  if(!client||!client.connected){ toast('Not connected'); return; }
+  client.publish(TOPIC_SCENE, String(i));
+  addLog('scene', `Scene selected: ${sceneNames[i]}`);
+}
+
+function toggleRelay(i){
+  if(!editMode){ toast('Enable edit mode first'); return; }
+  if(selectedScene===-1){ toast('Select a scene first'); return; }
+  if(!client||!client.connected){ toast('Not connected'); return; }
+  client.publish(TOPIC_PATTERN, JSON.stringify({button:selectedScene, relay:i}));
+  const btn = document.getElementById('relay'+i);
+  const isOn = btn && btn.classList.contains('on');
+  addLog(isOn?'relay-off':'relay-on', `Relay toggled: ${relayNames[i]} → ${isOn?'OFF':'ON'}`);
+}
+
+function toggleEdit(){
+  if(!client||!client.connected){ toast('Not connected'); return; }
+  client.publish(TOPIC_EDIT, editMode?'0':'1');
+  addLog('system', editMode ? 'Edit mode disabled' : 'Edit mode enabled');
+}
+
+function muteAll(){
+  if(!client||!client.connected){ toast('Not connected'); return; }
+  if(confirm('Cut all speakers now?')){
+    client.publish(TOPIC_SCENE,'3');
+    toast('Master mute activated');
+    addLog('scene', 'MASTER MUTE activated');
+  }
+}
+
+connectMQTT();
+</script>
+</body>
+</html>
